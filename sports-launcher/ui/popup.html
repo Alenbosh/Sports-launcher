@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SportsLauncher: Popup</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap');
+
+  :root {
+    --bg:        #0d0f12;
+    --bg2:       #151820;
+    --bg3:       #1c2030;
+    --border:    #2a3040;
+    --muted:     #4a5568;
+    --dim:       #6b7280;
+    --text:      #e2e8f0;
+    --subtext:   #94a3b8;
+    --live:      #f97316;
+    --live-glow: rgba(249,115,22,0.18);
+    --green:     #22c55e;
+    --base-on:   #f59e0b;
+    --base-off:  #1e2535;
+    --ball:      #22c55e;
+    --strike:    #ef4444;
+    --out:       #6b7280;
+    --accent:    #3b82f6;
+    --fav:       #fbbf24;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 480px; height: 320px;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'DM Mono', 'Courier New', monospace;
+    color: var(--text);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ── Top bar ── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px 6px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+  }
+  #league-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: var(--live);
+    text-transform: uppercase;
+  }
+  #live-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+    margin-right: 6px;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  #status-right {
+    font-size: 10px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #refresh-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  #refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Error / Loading ── */
+  #error-view, #loading-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 260px;
+    gap: 10px;
+    color: var(--dim);
+    font-size: 13px;
+  }
+  #error-view .icon { font-size: 32px; }
+
+  /* ── LIVE GAME VIEW ── */
+  #live-view { display: none; }
+  #live-view.show { display: block; }
+
+  /* Scoreboard */
+  #scoreboard {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 16px 20px 10px;
+    gap: 0;
+  }
+  .team-block { display: flex; flex-direction: column; }
+  .team-block.home { align-items: flex-end; }
+
+  .team-abbr {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+  }
+  .team-name {
+    font-size: 10px;
+    color: var(--subtext);
+    margin-top: 2px;
+    letter-spacing: 0.5px;
+  }
+  .team-record {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+  .is-fav .team-abbr { color: var(--fav); }
+
+  /* Score display */
+  #score-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 18px;
+  }
+  #score-display {
+    font-family: 'Syne', sans-serif;
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--text);
+    letter-spacing: -2px;
+  }
+  #inning-display {
+    font-size: 11px;
+    color: var(--live);
+    margin-top: 4px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .inning-arrow { font-size: 9px; }
+
+  /* ── Divider ── */
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 0 14px;
+  }
+
+  /* ── Count + bases row ── */
+  #details-row {
+    display: grid;
+    grid-template-columns: 1fr 1px 1fr 1px 1fr;
+    padding: 10px 20px 8px;
+    gap: 0;
+    align-items: center;
+  }
+  .detail-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+  .detail-label {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .vr { width: 1px; height: 40px; background: var(--border); }
+
+  /* Count dots */
+  .count-dots {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+  .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--base-off);
+    border: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  .dot.ball.on   { background: var(--ball); border-color: var(--ball); }
+  .dot.strike.on { background: var(--strike); border-color: var(--strike); }
+  .dot.out.on    { background: var(--out); border-color: #888; }
+
+  /* Base diamond */
+  #diamond {
+    position: relative;
+    width: 46px; height: 46px;
+  }
+  .base {
+    position: absolute;
+    width: 13px; height: 13px;
+    border: 1.5px solid var(--border);
+    background: var(--base-off);
+    transform: rotate(45deg);
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .base.on {
+    background: var(--base-on);
+    border-color: var(--base-on);
+    box-shadow: 0 0 6px rgba(245,158,11,0.5);
+  }
+  /* Positions: second=top-center, third=mid-left, first=mid-right */
+  #b2 { top: 2px;  left: 50%; transform: translateX(-50%) rotate(45deg); }
+  #b3 { top: 17px; left: 4px; }
+  #b1 { top: 17px; right: 4px; }
+  /* Home plate marker */
+  #home-plate {
+    position: absolute;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 9px; height: 9px;
+    border: 1.5px solid var(--muted);
+    border-radius: 1px;
+    background: var(--bg3);
+  }
+
+  /* ── At bat strip ── */
+  #atbat-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 6px 20px 8px;
+    gap: 2px 0;
+    border-top: 1px solid var(--border);
+  }
+  .atbat-item {
+    font-size: 10px;
+    color: var(--subtext);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .atbat-item span { color: var(--dim); font-size: 9px; margin-right: 4px; }
+
+  /* ── SCHEDULED VIEW ── */
+  #sched-view { display: none; }
+  #sched-view.show { display: block; }
+
+  #sched-header {
+    padding: 10px 16px 6px;
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 1px;
+  }
+  #sched-list { padding: 0 16px 8px; }
+  .sched-row {
+    display: grid;
+    grid-template-columns: 60px 1fr auto auto;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+    font-size: 11px;
+  }
+  .sched-row:last-child { border-bottom: none; }
+  .sched-time { color: var(--dim); font-size: 10px; }
+  .sched-match { color: var(--text); }
+  .sched-record { color: var(--muted); font-size: 10px; }
+  .sched-state {
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--bg3);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .sched-state.final { color: var(--dim); }
+  .sched-state.live  { color: var(--live); border-color: var(--live); background: var(--live-glow); }
+
+  /* ── animations ── */
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.5; transform: scale(0.85); }
+  }
+  @keyframes fadein {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .fadein { animation: fadein 0.25s ease-out both; }
+
+  #refresh-timer {
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div id="topbar">
+  <div id="league-label">
+    <span id="live-dot"></span>MLB
+  </div>
+  <div id="status-right">
+    <span id="refresh-timer">—</span>
+    <button id="refresh-btn" onclick="refresh()">↻ Refresh</button>
+  </div>
+</div>
+
+<!-- Loading -->
+<div id="loading-view">
+  <div class="icon">⚾</div>
+  <div>Loading game data…</div>
+</div>
+
+<!-- Error -->
+<div id="error-view" style="display:none">
+  <div class="icon">⚠</div>
+  <div id="error-msg">Unable to load data</div>
+</div>
+
+<!-- Live game -->
+<div id="live-view">
+  <div id="scoreboard">
+    <div class="team-block away" id="away-block">
+      <div class="team-abbr" id="away-abbr">AWY</div>
+      <div class="team-name" id="away-name">Away Team</div>
+      <div class="team-record" id="away-record">0-0</div>
+    </div>
+
+    <div id="score-center">
+      <div id="score-display"><span id="away-score">0</span>–<span id="home-score">0</span></div>
+      <div id="inning-display">
+        <span class="inning-arrow" id="inning-arrow">▲</span>
+        <span id="inning-text">1st</span>
+      </div>
+    </div>
+
+    <div class="team-block home" id="home-block">
+      <div class="team-abbr" id="home-abbr">HME</div>
+      <div class="team-name" id="home-name">Home Team</div>
+      <div class="team-record" id="home-record">0-0</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div id="details-row">
+    <!-- Balls -->
+    <div class="detail-col">
+      <div class="detail-label">Balls</div>
+      <div class="count-dots" id="balls-dots">
+        <div class="dot ball" id="b0"></div>
+        <div class="dot ball" id="b1d"></div>
+        <div class="dot ball" id="b2d"></div>
+        <div class="dot ball" id="b3d"></div>
+      </div>
+    </div>
+
+    <div class="vr"></div>
+
+    <!-- Diamond -->
+    <div class="detail-col">
+      <div class="detail-label">Bases</div>
+      <div id="diamond">
+        <div class="base" id="b2"></div>
+        <div class="base" id="b3"></div>
+        <div class="base" id="b1"></div>
+        <div id="home-plate"></div>
+      </div>
+    </div>
+
+    <div class="vr"></div>
+
+    <!-- Strikes + Outs -->
+    <div class="detail-col" style="gap:8px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+        <div class="detail-label">Strikes</div>
+        <div class="count-dots">
+          <div class="dot strike" id="s0"></div>
+          <div class="dot strike" id="s1"></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+        <div class="detail-label">Outs</div>
+        <div class="count-dots">
+          <div class="dot out" id="o0"></div>
+          <div class="dot out" id="o1"></div>
+          <div class="dot out" id="o2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="atbat-strip">
+    <div class="atbat-item"><span>BAT</span><span id="batter-name">—</span></div>
+    <div class="atbat-item"><span>PIT</span><span id="pitcher-name">—</span></div>
+  </div>
+</div>
+
+<!-- Scheduled -->
+<div id="sched-view">
+  <div id="sched-header">TODAY'S SCHEDULE — <span id="sched-count">0</span> GAMES</div>
+  <div id="sched-list"></div>
+</div>
+
+<script>
+const DATA_PATH = new URLSearchParams(location.search).get('data')
+  || '/tmp/sports-launcher-mlb.json';
+
+let refreshCountdown = 30;
+let countdownTimer = null;
+
+async function loadData() {
+  try {
+    // Use XMLHttpRequest to read local file
+    const raw = await new Promise((res, rej) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', 'file://' + DATA_PATH, true);
+      xhr.onload  = () => res(xhr.responseText);
+      xhr.onerror = () => rej(new Error('File read failed'));
+      xhr.send();
+    });
+    return JSON.parse(raw);
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
+function setDots(prefix, count, max) {
+  for (let i = 0; i < max; i++) {
+    const el = document.getElementById(prefix + i);
+    if (el) el.classList.toggle('on', i < count);
+  }
+}
+
+function renderLive(d) {
+  document.getElementById('live-view').className = 'show fadein';
+  document.getElementById('sched-view').className = '';
+  document.getElementById('loading-view').style.display = 'none';
+  document.getElementById('error-view').style.display = 'none';
+  document.getElementById('live-dot').style.display = 'inline-block';
+
+  // Teams
+  document.getElementById('away-abbr').textContent  = d.away.abbr;
+  document.getElementById('away-name').textContent  = d.away.name;
+  document.getElementById('away-record').textContent = `${d.away.wins}–${d.away.losses}`;
+  document.getElementById('home-abbr').textContent  = d.home.abbr;
+  document.getElementById('home-name').textContent  = d.home.name;
+  document.getElementById('home-record').textContent = `${d.home.wins}–${d.home.losses}`;
+
+  // Favourite highlight
+  const awayFav = d.isFavorite && (d.away.abbr === 'ATH' || d.away.name.includes('Athletics'));
+  const homeFav = d.isFavorite && !awayFav;
+  document.getElementById('away-block').classList.toggle('is-fav', awayFav);
+  document.getElementById('home-block').classList.toggle('is-fav', homeFav);
+
+  // Score
+  document.getElementById('away-score').textContent = d.away.score;
+  document.getElementById('home-score').textContent = d.home.score;
+
+  // Inning
+  const arrow = d.inningHalf === 'Top' ? '▲' : '▼';
+  document.getElementById('inning-arrow').textContent = arrow;
+  document.getElementById('inning-text').textContent  = d.inningOrdinal;
+
+  // Count
+  setDots('b', d.balls,   4);  // balls: b0-b3
+  setDots('s', d.strikes, 2);  // strikes: s0-s1
+  setDots('o', d.outs,    3);  // outs: o0-o2
+
+  // Bases
+  document.getElementById('b1').classList.toggle('on', d.onFirst);
+  document.getElementById('b2').classList.toggle('on', d.onSecond);
+  document.getElementById('b3').classList.toggle('on', d.onThird);
+
+  // At-bat names
+  document.getElementById('batter-name').textContent  = d.batter  || '—';
+  document.getElementById('pitcher-name').textContent = d.pitcher || '—';
+}
+
+function renderScheduled(d) {
+  document.getElementById('sched-view').className = 'show fadein';
+  document.getElementById('live-view').className = '';
+  document.getElementById('loading-view').style.display = 'none';
+  document.getElementById('error-view').style.display = 'none';
+  document.getElementById('live-dot').style.display = 'none';
+
+  document.getElementById('sched-count').textContent = d.totalGamesToday || 0;
+
+  const list = document.getElementById('sched-list');
+  list.innerHTML = '';
+
+  const fmtTime = t => {
+    if (!t) return '—';
+    const [h, m] = t.split(':').map(Number);
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    return `${h % 12 || 12}:${String(m).padStart(2,'0')} ${suffix}`;
+  };
+
+  (d.games || []).forEach(g => {
+    const row = document.createElement('div');
+    row.className = 'sched-row';
+    const stateClass = g.state === 'Live' ? 'live' : g.state === 'Final' ? 'final' : '';
+    row.innerHTML = `
+      <span class="sched-time">${fmtTime(g.time)}</span>
+      <span class="sched-match">${g.away} @ ${g.home}</span>
+      <span class="sched-record">${g.awayRecord} / ${g.homeRecord}</span>
+      <span class="sched-state ${stateClass}">${g.state}</span>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function renderError(msg) {
+  document.getElementById('loading-view').style.display = 'none';
+  document.getElementById('error-view').style.display = 'flex';
+  document.getElementById('error-msg').textContent = msg || 'Unknown error';
+  document.getElementById('live-dot').style.display = 'none';
+}
+
+async function render() {
+  const d = await loadData();
+  if      (d.status === 'live')      renderLive(d);
+  else if (d.status === 'scheduled') renderScheduled(d);
+  else                               renderError(d.message);
+}
+
+function startCountdown() {
+  if (countdownTimer) clearInterval(countdownTimer);
+  refreshCountdown = 30;
+  countdownTimer = setInterval(() => {
+    refreshCountdown--;
+    document.getElementById('refresh-timer').textContent =
+      refreshCountdown > 0 ? `${refreshCountdown}s` : 'now';
+    if (refreshCountdown <= 0) refresh();
+  }, 1000);
+}
+
+async function refresh() {
+  document.getElementById('refresh-timer').textContent = '…';
+  await render();
+  startCountdown();
+}
+
+// Init
+render().then(startCountdown);
+</script>
+</body>
+</html>
